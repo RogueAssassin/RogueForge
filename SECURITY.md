@@ -18,6 +18,10 @@ python3 setup-auth.py --username administrator --generate
 
 Running the provisioner again replaces the password and invalidates every existing session.
 
+## Sessions
+
+Sign-ins are kept in `data/sessions.json` so they survive a restart or an update. The file holds only a SHA-256 hash of each session cookie, the CSRF token and the expiry, is written with mode 0600, and lives beside `auth.json` in the data volume. A session ends when it expires, when you sign out, or when the administrator password is reset. The default lifetime is 12 hours (`ROGUEFORGE_SESSION_TTL`); ticking "Keep me signed in" on the sign-in form extends it to 30 days (`ROGUEFORGE_REMEMBER_TTL`). Lower that value, or leave the box unticked, on shared or untrusted devices.
+
 ## Protected operations
 
 Authentication and a valid CSRF token are required for:

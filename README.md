@@ -6,7 +6,7 @@
 
 **Local-first Docker and Podman stack management, verified updates and live troubleshooting.**
 
-[![Release](https://img.shields.io/badge/RELEASE-2.6.2%20STABLE-d97757?style=for-the-badge&labelColor=45464d)](https://github.com/RogueAssassin/RogueForge/tree/main)
+[![Release](https://img.shields.io/badge/RELEASE-2.7.0%20STABLE-d97757?style=for-the-badge&labelColor=45464d)](https://github.com/RogueAssassin/RogueForge/tree/main)
 [![Build](https://img.shields.io/github/actions/workflow/status/RogueAssassin/RogueForge/container.yml?branch=main&style=for-the-badge&label=BUILD&labelColor=45464d)](https://github.com/RogueAssassin/RogueForge/actions/workflows/container.yml?query=branch%3Amain)
 ![Engine](https://img.shields.io/badge/ENGINE-DOCKER%20%7C%20PODMAN-00cbe6?style=for-the-badge&labelColor=45464d)
 ![Platform](https://img.shields.io/badge/PLATFORM-AMD64%20%7C%20ARM64-42d6a4?style=for-the-badge&labelColor=45464d)
@@ -33,6 +33,12 @@ RogueForge deliberately stays separate from **RogueDashboard**, which owns monit
 - short-lived inventory/dashboard caches and bounded engine concurrency
 - canonical deployment under `/opt/media-server/rogueforge`
 - no permanent log indexer and no high-frequency background engine polling
+
+## What's new in 2.7.0
+
+- a layout for each device: sidebar on desktop, an icon rail on tablets, and a bottom tab bar on phones, with larger touch targets and no sideways scrolling
+- a calmer look: one flat accent colour, no gradients or glass, borders instead of shadows, a ruled strip of figures on the Overview
+- sign-in that sticks: you stay signed in across restarts and updates, "Keep me signed in" lasts 30 days, and password managers fill the form on phones and desktops
 
 ## What's new in 2.6.0
 
@@ -79,6 +85,12 @@ The screenshots use sample data.
 **Updates**
 
 ![RogueForge Updates page listing containers with minor and new-build updates, a failed check and a local image](docs/assets/updates.png)
+
+**Tablet and phone**
+
+Tablets get an icon rail; phones get a bottom tab bar.
+
+<img src="docs/assets/tablet.png" alt="RogueForge Overview on a tablet with the icon rail" width="420"> <img src="docs/assets/phone.png" alt="RogueForge Overview on a phone with the bottom tab bar" width="220">
 
 ## Rogue ecosystem
 
@@ -171,7 +183,7 @@ cd /opt/media-server/rogueforge
 Pinned version:
 
 ```bash
-./update.sh 2.6.2
+./update.sh 2.7.0
 ```
 
 Testing channel:
@@ -256,7 +268,7 @@ Safety: RogueForge re-reads the inventory for every request and skips anything t
 RogueForge:
 
 - requires local administrator authentication for protected operations
-- uses signed sessions, CSRF protection and login throttling
+- uses signed sessions, CSRF protection and login throttling; sessions are stored as hashes and end when the password is reset
 - protects its own stack from in-app lifecycle actions
 - limits terminal and live-log concurrency
 - validates stack configuration before saving
@@ -280,7 +292,7 @@ Production:
 
 ```text
 ghcr.io/rogueassassin/rogueforge:latest
-ghcr.io/rogueassassin/rogueforge:2.6.2
+ghcr.io/rogueassassin/rogueforge:2.7.0
 ```
 
 Testing:
