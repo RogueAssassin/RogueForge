@@ -322,7 +322,7 @@ async function login(event) {
   button.disabled = true;
   $("#loginError").textContent = "";
   try {
-    const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username: $("#loginUsername").value, password: $("#loginPassword").value }) });
+    const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username: $("#loginUsername").value, password: $("#loginPassword").value, remember: $("#loginRemember").checked }) });
     state.auth = { configured: true, authenticated: true, user: result.user, csrf: result.csrf };
     $("#loginPassword").value = "";
     $("#loginDialog").close();

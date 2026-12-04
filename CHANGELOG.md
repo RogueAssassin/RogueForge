@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.0
+
+- **A layout for each device.** Desktop keeps the sidebar; tablets (721-1100px) get an icon rail with tooltips; phones get a bottom tab bar (Overview, Stacks, Runtime, Updates, More) with the full menu sliding over. Touch screens get 44px targets and 16px fields so iOS does not zoom. The Updates rows and image summary were reworked for phones.
+- **A calmer look.** The gradient, glass and glow styling is gone: one flat terracotta accent, three corner sizes, borders instead of shadows, and a ruled strip of figures on the Overview in place of the icon tiles.
+- **Sign-in that sticks.** Sessions are stored on disk (hashed), so restarting or updating RogueForge no longer signs you out. The sign-in form has "Keep me signed in on this device for 30 days" (`ROGUEFORGE_REMEMBER_TTL`), proper `autocomplete` attributes so password managers save and fill it, and a full-width layout on phones. Signing out now ends the session on the server, and resetting the password ends all sessions.
+- New settings: `ROGUEFORGE_REMEMBER_TTL`, `ROGUEFORGE_SESSIONS_FILE`.
+
 ## 2.6.2
 
 - Fixed: the Images page showed image creation time as a raw number (Podman reports a Unix timestamp); it now shows a date.

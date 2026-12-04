@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RogueForge 2.6.2 — single-file Docker/Podman Compose operations runtime."""
+"""RogueForge 2.7.0 — single-file Docker/Podman Compose operations runtime."""
 from __future__ import annotations
 
 import base64, hashlib, hmac, json, mimetypes, os, re, secrets, socket, subprocess, sys, threading, time, urllib.error, urllib.request
@@ -10,7 +10,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-VERSION="2.6.2"
+VERSION="2.7.0"
 API_VERSION="2"; STATE_SCHEMA_VERSION=1
 PORT=int(os.environ.get("ROGUEFORGE_PORT","7810")); BIND=os.environ.get("ROGUEFORGE_BIND","127.0.0.1")
 MEDIA_ROOT=Path(os.environ.get("ROGUEFORGE_MEDIA_ROOT","/opt/media-server")).resolve()
@@ -20,12 +20,12 @@ ENV_ROOT=Path(os.environ.get("ROGUEFORGE_ENV_ROOT",str(COMPOSE_ROOT))).resolve()
 STACKS_DIR=COMPOSE_ROOT
 STATIC_DIR=Path(os.environ.get("ROGUEFORGE_STATIC_DIR",Path(__file__).with_name("static"))).resolve()
 ENGINE=os.environ.get("ROGUEFORGE_ENGINE","auto").strip().lower(); SOCKET_PATH=os.environ.get("ROGUEFORGE_SOCKET","").strip(); PODMAN_REMOTE=os.environ.get("ROGUEFORGE_PODMAN_REMOTE","").strip().lower() in ("1","true","yes")
-PUBLIC_URL=os.environ.get("ROGUEFORGE_PUBLIC_URL","").strip(); ICONS_DIR=Path(os.environ.get("ROGUEFORGE_ICONS_DIR","/opt/media-server/roguedashboard/app/static/icons")).resolve(); AUTH_FILE=Path(os.environ.get("ROGUEFORGE_AUTH_FILE",Path(__file__).with_name("data")/"auth.json")).resolve()
-SELF_STACK=os.environ.get("ROGUEFORGE_SELF_STACK","rogueforge").strip(); SESSION_TTL=int(os.environ.get("ROGUEFORGE_SESSION_TTL","43200")); DEMO_MODE=os.environ.get("ROGUEFORGE_DEMO","").strip().lower() in ("1","true","yes")
+PUBLIC_URL=os.environ.get("ROGUEFORGE_PUBLIC_URL","").strip(); ICONS_DIR=Path(os.environ.get("ROGUEFORGE_ICONS_DIR","/opt/media-server/roguedashboard/app/static/icons")).resolve(); AUTH_FILE=Path(os.environ.get("ROGUEFORGE_AUTH_FILE",Path(__file__).with_name("data")/"auth.json")).resolve(); SESSIONS_FILE=Path(os.environ.get("ROGUEFORGE_SESSIONS_FILE",Path(__file__).with_name("data")/"sessions.json")).resolve()
+SELF_STACK=os.environ.get("ROGUEFORGE_SELF_STACK","rogueforge").strip(); SESSION_TTL=int(os.environ.get("ROGUEFORGE_SESSION_TTL","43200")); REMEMBER_TTL=int(os.environ.get("ROGUEFORGE_REMEMBER_TTL","2592000")); DEMO_MODE=os.environ.get("ROGUEFORGE_DEMO","").strip().lower() in ("1","true","yes")
 SCAN_DEPTH=max(1,min(12,int(os.environ.get("ROGUEFORGE_SCAN_DEPTH","4")))); CACHE_SECONDS=max(2,min(300,int(os.environ.get("ROGUEFORGE_DISCOVERY_CACHE","10"))))
 COMPOSE_NAMES=("podman-compose.yaml","compose.podman.yaml","docker-compose.yaml","docker-compose.yml","compose.yaml","compose.yml")
 EXCLUDED_DIRS={".git",".cache","node_modules","__pycache__","backup","backups","update-backups","rogueforge-update-backups"}; MAX_BODY=2_000_000; LOGIN_WINDOW=300; LOGIN_LIMIT=8
-_sessions={}; _login_attempts={}; _login_lock=threading.Lock(); _runtime=None; _discovery_cache={"time":0.0,"records":[],"aliases":{},"by_dir":{}}
+_sessions={}; _sessions_persisted=0.0; _sessions_lock=threading.Lock(); _login_attempts={}; _login_lock=threading.Lock(); _runtime=None; _discovery_cache={"time":0.0,"records":[],"aliases":{},"by_dir":{}}
 _terminal_sessions={}; _terminal_lock=threading.Lock()
 TERMINAL_TTL=max(60,min(7200,int(os.environ.get("ROGUEFORGE_TERMINAL_TTL","1800"))))
 TERMINAL_MAX_LIFETIME=max(300,min(28800,int(os.environ.get("ROGUEFORGE_TERMINAL_MAX_LIFETIME","7200"))))
@@ -276,12 +276,39 @@ def auth_diagnostics():
 def verify_password(password,auth):
     try: return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256",str(password).encode(),_unb64(auth["salt"]),int(auth.get("iterations",600000))),_unb64(auth["passwordHash"]))
     except Exception: return False
-def make_session(auth):
-    token=secrets.token_urlsafe(32); session={"user":auth["username"],"csrf":secrets.token_urlsafe(24),"expires":time.time()+SESSION_TTL}; _sessions[token]=session; return token,session
+# Sign-ins survive a restart or update: sessions are kept on disk, keyed by a hash of the cookie token.
+def _session_key(token): return hashlib.sha256(str(token).encode()).hexdigest()
+def _auth_stamp(auth): return hashlib.sha256((str(auth.get("salt"))+str(auth.get("passwordHash"))).encode()).hexdigest()[:24]  # changes when the password is reset, which ends every session
+def _save_sessions():
+    global _sessions_persisted
+    try:
+        with _sessions_lock:
+            now=time.time(); rows={k:v for k,v in list(_sessions.items()) if v["expires"]>now}
+            SESSIONS_FILE.parent.mkdir(parents=True,exist_ok=True)
+            tmp=SESSIONS_FILE.with_suffix(".tmp"); tmp.write_text(json.dumps(rows),encoding="utf-8")
+            try: os.chmod(tmp,0o600)
+            except OSError: pass
+            tmp.replace(SESSIONS_FILE); _sessions_persisted=now
+    except Exception: pass
+def _load_sessions():
+    try:
+        rows=json.loads(SESSIONS_FILE.read_text(encoding="utf-8")); now=time.time()
+        for k,v in rows.items():
+            if isinstance(v,dict) and v.get("user") and v.get("csrf") and float(v.get("expires",0))>now:
+                _sessions[str(k)]={"user":str(v["user"]),"csrf":str(v["csrf"]),"expires":float(v["expires"]),"ttl":int(v.get("ttl") or SESSION_TTL),"stamp":str(v.get("stamp",""))}
+    except Exception: pass
+def make_session(auth,remember=False):
+    token=secrets.token_urlsafe(32); ttl=REMEMBER_TTL if remember else SESSION_TTL
+    session={"user":auth["username"],"csrf":secrets.token_urlsafe(24),"expires":time.time()+ttl,"ttl":ttl,"stamp":_auth_stamp(auth)}; _sessions[_session_key(token)]=session; _save_sessions(); return token,session
 def read_session(token,auth):
-    s=_sessions.get(token)
-    if not s or s["expires"]<time.time() or s["user"]!=auth["username"]: _sessions.pop(token,None); return None
-    s["expires"]=time.time()+SESSION_TTL; return s
+    key=_session_key(token); s=_sessions.get(key); now=time.time()
+    if not s or s["expires"]<now or s["user"]!=auth["username"] or s.get("stamp")!=_auth_stamp(auth): _sessions.pop(key,None); return None
+    s["expires"]=now+s.get("ttl",SESSION_TTL)
+    if now-_sessions_persisted>300: _save_sessions()
+    return s
+def end_session(token):
+    if _sessions.pop(_session_key(token),None) is not None: _save_sessions()
+_load_sessions()
 def login_allowed(client,success=None):
     now=time.time()
     with _login_lock:
@@ -1337,8 +1364,8 @@ class Handler(BaseHTTPRequestHandler):
         if not s:self.send_json({"error":"authentication required"},401);return None
         if csrf and not hmac.compare_digest(self.headers.get("x-csrf-token",""),s.get("csrf","")):self.send_json({"error":"invalid security token"},403);return None
         return s
-    def session_cookie(self,token,clear=False):
-        p=[f"rogueforge_session={token}","Path=/","HttpOnly","SameSite=Strict","Max-Age=0" if clear else f"Max-Age={SESSION_TTL}"]
+    def session_cookie(self,token,clear=False,ttl=None):
+        p=[f"rogueforge_session={token}","Path=/","HttpOnly","SameSite=Strict","Max-Age=0" if clear else f"Max-Age={ttl or SESSION_TTL}"]
         if self.headers.get("x-forwarded-proto","").split(",",1)[0].strip().lower()=="https":p.append("Secure")
         return "; ".join(p)
     def read_json(self):
@@ -1431,9 +1458,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not login_allowed(client):self.send_json({"error":"too many login attempts; try again later"},429);return
                 a=load_auth();payload=self.read_json();valid=bool(a) and hmac.compare_digest(str(payload.get("username","")),a["username"]) and verify_password(payload.get("password",""),a)
                 if not valid:login_allowed(client,False);time.sleep(.35);self.send_json({"error":"invalid username or password"},401);return
-                login_allowed(client,True);token,s=make_session(a);self.send_json({"ok":True,"user":s["user"],"csrf":s["csrf"]},headers={"set-cookie":self.session_cookie(token)});return
+                login_allowed(client,True);token,s=make_session(a,bool(payload.get("remember")));self.send_json({"ok":True,"user":s["user"],"csrf":s["csrf"],"remember":s["ttl"]==REMEMBER_TTL},headers={"set-cookie":self.session_cookie(token,ttl=s["ttl"])});return
             if path=="/api/auth/logout":
                 if not self.require_auth(csrf=True):return
+                m=SimpleCookie(self.headers.get("cookie","")).get("rogueforge_session")
+                if m:end_session(m.value)
                 self.send_json({"ok":True},headers={"set-cookie":self.session_cookie("",True)});return
             if path=="/api/operations":
                 if not self.require_auth(csrf=True):return

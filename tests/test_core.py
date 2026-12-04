@@ -171,7 +171,7 @@ class RogueForgeTests(unittest.TestCase):
   self.assertIn('id="liveLogLevel"',html);self.assertIn('option value="error"',html);self.assertIn('option value="warn"',html)
   self.assertIn("const level=$('#liveLogLevel')?.value||'all'",live);self.assertIn('rfLive.reconnects++',live);self.assertIn('reconnect',live)
   self.assertIn('stepElapsed=',ops);self.assertIn('current step',ops)
-  self.assertRegex(readme,r'RELEASE-2.6.2%20(?:TESTING|STABLE)');self.assertIn('## Rogue ecosystem',readme)
+  self.assertRegex(readme,r'RELEASE-2.7.0%20(?:TESTING|STABLE)');self.assertIn('## Rogue ecosystem',readme)
   self.assertIn('## 2.0.0 — Stable operations platform',road);self.assertIn('## 2.0.0 (testing)',change)
  def test_v150_update_preview_and_env_revision_policy(self):
   src=(ROOT/'rogueforge.py').read_text();app=(ROOT/'static/app.js').read_text();env=(ROOT/'.env.example').read_text();update=(ROOT/'update.sh').read_text();road=(ROOT/'MILESTONES.md').read_text()
@@ -197,7 +197,7 @@ class RogueForgeTests(unittest.TestCase):
   self.assertNotIn('append_env_revision',update)
   self.assertIn('## 2.0.0 — Stable operations platform',road);self.assertIn('## 2.1.0 — Post-2.0 development',road)
   self.assertIn('## 2.0.0 (testing)',change);self.assertIn('final 1.x cleanup baseline',change)
-  self.assertRegex(readme,r'RELEASE-2.6.2%20(?:TESTING|STABLE)');self.assertIn('stable operations platform',readme)
+  self.assertRegex(readme,r'RELEASE-2.7.0%20(?:TESTING|STABLE)');self.assertIn('stable operations platform',readme)
  def test_v200_api_and_state_contract(self):
   src=(ROOT/'rogueforge.py').read_text();road=(ROOT/'MILESTONES.md').read_text();env=(ROOT/'.env.example').read_text();readme=(ROOT/'README.md').read_text()
   self.assertIn('API_VERSION="2"; STATE_SCHEMA_VERSION=1',src)
@@ -207,7 +207,7 @@ class RogueForgeTests(unittest.TestCase):
   self.assertIn('## 2.0.0 — Stable operations platform',road);self.assertIn('## 2.1.0 — Post-2.0 development',road)
   self.assertNotIn('ROGUEFORGE_ENV_REV=',env);self.assertIn('stable operations platform',readme)
  def test_current_release_baseline(self):
-  self.assertEqual((ROOT/'VERSION').read_text().strip(),'2.6.2')
+  self.assertEqual((ROOT/'VERSION').read_text().strip(),'2.7.0')
   src=(ROOT/'rogueforge.py').read_text();road=(ROOT/'MILESTONES.md').read_text()
   self.assertIn('ROGUEFORGE_OPERATIONS_FILE',src);self.assertIn('def _load_containers_uncached()',src);self.assertIn('/api/dashboard',src)
   self.assertIn('## 2.0.0 — Stable operations platform',road)
@@ -337,5 +337,27 @@ class RogueForgeTests(unittest.TestCase):
    i=src.index(f'if path=="{route}":');self.assertIn('require_auth(csrf=True)',src[i:i+120])
   html=(ROOT/'static/index.html').read_text();self.assertIn('/cleanup.js',html);self.assertIn('imagesPruneUnused',html);self.assertIn('volumesPruneUnused',html)
 
+ def test_sessions_survive_restart_and_remember_me(self):
+  a=self.app;saved=(a.SESSIONS_FILE,dict(a._sessions))
+  try:
+   a.SESSIONS_FILE=self.root/'sessions.json';a._sessions.clear();auth={"username":"administrator","salt":"s","passwordHash":"h"}
+   token,s=a.make_session(auth,True);self.assertEqual(s["ttl"],a.REMEMBER_TTL)
+   short,s2=a.make_session(auth);self.assertEqual(s2["ttl"],a.SESSION_TTL)
+   raw=a.SESSIONS_FILE.read_text();self.assertNotIn(token,raw);self.assertNotIn(short,raw)
+   a._sessions.clear();a._load_sessions()
+   self.assertEqual(a.read_session(token,auth)["user"],"administrator")
+   a.end_session(token);a._sessions.clear();a._load_sessions()
+   self.assertIsNone(a.read_session(token,auth));self.assertIsNotNone(a.read_session(short,auth))
+   a._sessions[a._session_key(short)]["expires"]=1;a._save_sessions();a._sessions.clear();a._load_sessions()
+   self.assertIsNone(a.read_session(short,auth))
+   fresh,_=a.make_session(auth);self.assertIsNone(a.read_session(fresh,dict(auth,passwordHash="changed")))
+  finally:a.SESSIONS_FILE=saved[0];a._sessions.clear();a._sessions.update(saved[1])
+ def test_responsive_shell_and_sign_in_form(self):
+  html=(ROOT/'static/index.html').read_text();css=(ROOT/'static/ui.css').read_text();js=(ROOT/'static/layout.js').read_text();app=(ROOT/'static/app.js').read_text()
+  self.assertIn('viewport-fit=cover',html);self.assertIn('id="tabbar"',html);self.assertIn('/layout.js',html);self.assertIn('tabbarMore',js)
+  for token in ('max-width:720px','min-width:721px','pointer:coarse','env(safe-area-inset-bottom)'):self.assertIn(token,css)
+  self.assertNotIn('linear-gradient',css);self.assertNotIn('backdrop-filter:blur',css)
+  for token in ('autocomplete="username"','autocomplete="current-password"','id="loginRemember"'):self.assertIn(token,html)
+  self.assertIn('remember: $("#loginRemember").checked',app)
 
 if __name__=='__main__':unittest.main()

@@ -52,7 +52,7 @@
     ['.rf-quick[data-go="stacks"] .rf-quick-icon', 'layers', '', 18], ['#rfUpdateAll .rf-quick-icon', 'update', '', 18],
     ['.rf-quick[data-go="containers"] .rf-quick-icon', 'box', '', 18], ['.rf-quick[data-go="settings"] .rf-quick-icon', 'settings', '', 18],
     ['#rfDiscovery .rf-quick-icon', 'search', '', 18],
-    ['#imageGrid .resource-icon', 'image', '', 20], ['#volumeGrid .resource-icon', 'database', '', 20], ['#networkGrid .resource-icon', 'network', '', 20],
+    ['#tabbarMore .nav-icon', 'menu', '', 22], ['#imageGrid .resource-icon', 'image', '', 20], ['#volumeGrid .resource-icon', 'database', '', 20], ['#networkGrid .resource-icon', 'network', '', 20],
   ];
   // Put an icon before the label (or after it, for disclosure toggles).
   const actions = { start: 'play', stop: 'stop', restart: 'restart', pull: 'download', update: 'update', recreate: 'rebuild', remove: 'trash' };
