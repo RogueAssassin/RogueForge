@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.1
+
+- Fixed: sign-in was not kept when the browser also sent a cookie that Python's cookie parser rejects (for example one set by another site on the same domain), which mostly affected phones and tablets.
+- Fixed: on a slow connection, a page refresh started before signing in could show you as signed out again.
+- If the browser does not send the sign-in back, RogueForge now says so.
+
 ## 2.8.0
 
 - **New colours.** Neutral greys in place of navy and warm paper: slate (Default), near-black (Dark) and white with light chrome (Light), with one blue accent. Text colours meet 4.5:1 contrast.

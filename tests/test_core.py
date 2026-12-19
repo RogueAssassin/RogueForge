@@ -171,7 +171,7 @@ class RogueForgeTests(unittest.TestCase):
   self.assertIn('id="liveLogLevel"',html);self.assertIn('option value="error"',html);self.assertIn('option value="warn"',html)
   self.assertIn("const level=$('#liveLogLevel')?.value||'all'",live);self.assertIn('rfLive.reconnects++',live);self.assertIn('reconnect',live)
   self.assertIn('stepElapsed=',ops);self.assertIn('current step',ops)
-  self.assertRegex(readme,r'RELEASE-2.8.0%20(?:TESTING|STABLE)');self.assertIn('## Rogue ecosystem',readme)
+  self.assertRegex(readme,r'RELEASE-2.8.1%20(?:TESTING|STABLE)');self.assertIn('## Rogue ecosystem',readme)
   self.assertIn('## 2.0.0 — Stable operations platform',road);self.assertIn('## 2.0.0 (testing)',change)
  def test_v150_update_preview_and_env_revision_policy(self):
   src=(ROOT/'rogueforge.py').read_text();app=(ROOT/'static/app.js').read_text();env=(ROOT/'.env.example').read_text();update=(ROOT/'update.sh').read_text();road=(ROOT/'MILESTONES.md').read_text()
@@ -197,7 +197,7 @@ class RogueForgeTests(unittest.TestCase):
   self.assertNotIn('append_env_revision',update)
   self.assertIn('## 2.0.0 — Stable operations platform',road);self.assertIn('## 2.1.0 — Post-2.0 development',road)
   self.assertIn('## 2.0.0 (testing)',change);self.assertIn('final 1.x cleanup baseline',change)
-  self.assertRegex(readme,r'RELEASE-2.8.0%20(?:TESTING|STABLE)');self.assertIn('stable operations platform',readme)
+  self.assertRegex(readme,r'RELEASE-2.8.1%20(?:TESTING|STABLE)');self.assertIn('stable operations platform',readme)
  def test_v200_api_and_state_contract(self):
   src=(ROOT/'rogueforge.py').read_text();road=(ROOT/'MILESTONES.md').read_text();env=(ROOT/'.env.example').read_text();readme=(ROOT/'README.md').read_text()
   self.assertIn('API_VERSION="2"; STATE_SCHEMA_VERSION=1',src)
@@ -207,7 +207,7 @@ class RogueForgeTests(unittest.TestCase):
   self.assertIn('## 2.0.0 — Stable operations platform',road);self.assertIn('## 2.1.0 — Post-2.0 development',road)
   self.assertNotIn('ROGUEFORGE_ENV_REV=',env);self.assertIn('stable operations platform',readme)
  def test_current_release_baseline(self):
-  self.assertEqual((ROOT/'VERSION').read_text().strip(),'2.8.0')
+  self.assertEqual((ROOT/'VERSION').read_text().strip(),'2.8.1')
   src=(ROOT/'rogueforge.py').read_text();road=(ROOT/'MILESTONES.md').read_text()
   self.assertIn('ROGUEFORGE_OPERATIONS_FILE',src);self.assertIn('def _load_containers_uncached()',src);self.assertIn('/api/dashboard',src)
   self.assertIn('## 2.0.0 — Stable operations platform',road)
@@ -352,6 +352,11 @@ class RogueForgeTests(unittest.TestCase):
    self.assertIsNone(a.read_session(short,auth))
    fresh,_=a.make_session(auth);self.assertIsNone(a.read_session(fresh,dict(auth,passwordHash="changed")))
   finally:a.SESSIONS_FILE=saved[0];a._sessions.clear();a._sessions.update(saved[1])
+ def test_session_cookie_survives_unreadable_neighbours(self):
+  read=self.app.cookie_value
+  for header in ('rogueforge_session=abc','consent={"a":1, "b":2}; rogueforge_session=abc','my cookie=x y; rogueforge_session=abc','flag; wp[0]=1; rogueforge_session=abc','rogueforge_session=abc; x=["a"]'):
+   self.assertEqual(read(header,'rogueforge_session'),'abc',header)
+  self.assertEqual(read('other_rogueforge_session=no','rogueforge_session'),'');self.assertEqual(read('','rogueforge_session'),'')
  def test_responsive_shell_and_sign_in_form(self):
   html=(ROOT/'static/index.html').read_text();css=(ROOT/'static/ui.css').read_text();js=(ROOT/'static/layout.js').read_text();app=(ROOT/'static/app.js').read_text()
   self.assertIn('viewport-fit=cover',html);self.assertIn('id="tabbar"',html);self.assertIn('/layout.js',html);self.assertIn('tabbarMore',js)
