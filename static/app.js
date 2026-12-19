@@ -220,7 +220,10 @@ function renderStatus() {
 
 function renderAll() { renderStatus(); renderOverview(); renderStacks(); renderContainers(); }
 
+// Bumped on sign-in and sign-out, so a slower request started before it cannot undo it.
+let authEpoch = 0;
 async function load({ quiet = false, force = false } = {}) {
+  const epoch = authEpoch;
   const ownsLoading=!state.loading;
   if(ownsLoading){state.loading=true;$("#refreshButton").classList.add("spinning");}
   try {
@@ -228,7 +231,7 @@ async function load({ quiet = false, force = false } = {}) {
     state.status = snapshot.status;
     state.stacks = snapshot.stacks || [];
     state.containers = snapshot.containers || [];
-    state.auth = snapshot.auth || state.auth;
+    if (epoch === authEpoch) state.auth = snapshot.auth || state.auth;
     state.hydrated = true;
     state.lastRefresh = Date.now();
     saveDashboardSnapshot(snapshot);
@@ -327,7 +330,10 @@ async function login(event) {
     $("#loginPassword").value = "";
     $("#loginDialog").close();
     renderAuth();
+    // Ask again with the new cookie instead of reusing a request that was sent while signed out.
+    authEpoch++; dashboardRequest = null;
     await load({ quiet: true });
+    if (!state.auth.authenticated) { toast("Signed in, but this browser did not send the sign-in back. Check that cookies are allowed for this site.", "error"); return; }
     // Reload the open page, which may still show "authentication required".
     const view = $(".view.active");
     if (view) setView(view.id.slice(5));
@@ -341,7 +347,7 @@ async function accountAction() {
   if (!await confirmAction("Sign out?", `End the administrator session for ${state.auth.user}?`, "Sign out")) return;
   try {
     await api("/api/auth/logout", protectedOptions({ method: "POST" }));
-    state.auth = { configured: true, authenticated: false, user: null, csrf: null };
+    authEpoch++; dashboardRequest = null; state.auth = { configured: true, authenticated: false, user: null, csrf: null };
     renderAuth();
     await load({ quiet: true });
     toast("Signed out");

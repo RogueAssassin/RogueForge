@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""RogueForge 2.8.0 — single-file Docker/Podman Compose operations runtime."""
+"""RogueForge 2.8.1 — single-file Docker/Podman Compose operations runtime."""
 from __future__ import annotations
 
 import base64, hashlib, hmac, json, mimetypes, os, re, secrets, socket, subprocess, sys, threading, time, urllib.error, urllib.request
 from http.client import HTTPConnection
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-VERSION="2.8.0"
+VERSION="2.8.1"
 API_VERSION="2"; STATE_SCHEMA_VERSION=1
 PORT=int(os.environ.get("ROGUEFORGE_PORT","7810")); BIND=os.environ.get("ROGUEFORGE_BIND","127.0.0.1")
 MEDIA_ROOT=Path(os.environ.get("ROGUEFORGE_MEDIA_ROOT","/opt/media-server")).resolve()
@@ -309,6 +308,13 @@ def read_session(token,auth):
 def end_session(token):
     if _sessions.pop(_session_key(token),None) is not None: _save_sessions()
 _load_sessions()
+def cookie_value(header,name):
+    # Not http.cookies.SimpleCookie: it silently drops every cookie after one it cannot parse, so an
+    # unrelated cookie set by another site on the same domain (common on phones) hid the sign-in.
+    for part in str(header or "").split(";"):
+        key,sep,value=part.partition("=")
+        if sep and key.strip()==name:return value.strip().strip('"')
+    return ""
 def login_allowed(client,success=None):
     now=time.time()
     with _login_lock:
@@ -1357,7 +1363,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers();self.wfile.write(raw)
         except (BrokenPipeError,ConnectionResetError):return
     def session_payload(self):
-        a=load_auth();cookie=SimpleCookie(self.headers.get("cookie",""));m=cookie.get("rogueforge_session");return read_session(m.value,a) if a and m else None
+        a=load_auth();token=cookie_value(self.headers.get("cookie",""),"rogueforge_session");return read_session(token,a) if a and token else None
     def require_auth(self,csrf=False):
         if not load_auth():self.send_json({"error":"administrator account is not configured","auth":auth_diagnostics()},503);return None
         s=self.session_payload()
@@ -1461,8 +1467,8 @@ class Handler(BaseHTTPRequestHandler):
                 login_allowed(client,True);token,s=make_session(a,bool(payload.get("remember")));self.send_json({"ok":True,"user":s["user"],"csrf":s["csrf"],"remember":s["ttl"]==REMEMBER_TTL},headers={"set-cookie":self.session_cookie(token,ttl=s["ttl"])});return
             if path=="/api/auth/logout":
                 if not self.require_auth(csrf=True):return
-                m=SimpleCookie(self.headers.get("cookie","")).get("rogueforge_session")
-                if m:end_session(m.value)
+                token=cookie_value(self.headers.get("cookie",""),"rogueforge_session")
+                if token:end_session(token)
                 self.send_json({"ok":True},headers={"set-cookie":self.session_cookie("",True)});return
             if path=="/api/operations":
                 if not self.require_auth(csrf=True):return
