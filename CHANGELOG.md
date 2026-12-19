@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.8.0
+
+- **New colours.** Neutral greys in place of navy and warm paper: slate (Default), near-black (Dark) and white with light chrome (Light), with one blue accent. Text colours meet 4.5:1 contrast.
+- **Tidier.** One type scale and three corner sizes across all stylesheets; decorative gradients, dialog blur and placeholder text glyphs removed.
+- Fixed: at laptop widths the Recent stacks "Manage" button was cut off, and on phones those rows ran off the side. Long image names no longer overflow on very narrow screens. Stack actions line up in two rows.
+- `rogue-theme.js` changed; copy it to RogueDashboard and RogueMediaValidator to keep the three apps matching.
+
 ## 2.7.0
 
 - **A layout for each device.** Desktop keeps the sidebar; tablets (721-1100px) get an icon rail with tooltips; phones get a bottom tab bar (Overview, Stacks, Runtime, Updates, More) with the full menu sliding over. Touch screens get 44px targets and 16px fields so iOS does not zoom. The Updates rows and image summary were reworked for phones.
